@@ -1,0 +1,51 @@
+# Local development infrastructure (MOP 5.3 / 7.5).
+# Start with:  docker compose -f docker-compose.dev.yml up -d
+# Status:      docker compose -f docker-compose.dev.yml ps
+# Stop:        docker compose -f docker-compose.dev.yml down
+#
+# The backend runs on the host (mvn spring-boot:run) and connects to Postgres
+# on localhost:5432. Only infrastructure lives here in the dev stack.
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: placement-postgres
+    environment:
+      POSTGRES_DB: placement_dev
+      POSTGRES_USER: placement_user
+      POSTGRES_PASSWORD: dev_password_123
+    ports:
+      - "5432:5432"
+    volumes:
+      - placement_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U placement_user -d placement_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Captures all outgoing dev email. Web UI at http://localhost:8025
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: placement-mailhog
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+
+  # Malware scanner used by the file pipeline (wired up in a later increment).
+  # First start downloads virus definitions and can take a few minutes to become
+  # healthy. It is NOT required for the backend to boot.
+  clamav:
+    image: clamav/clamav:latest
+    container_name: placement-clamav
+    ports:
+      - "3310:3310"
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc -w 5 localhost 3310 | grep -q PONG"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+volumes:
+  placement_pgdata:
